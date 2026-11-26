@@ -1,0 +1,45 @@
+# D4 Hub: heterogeneous OPC UA servers -> unified model -> MQTT + Postgres
+#
+# Each "server" entry points to one OPC UA endpoint. The `tags` list maps a
+# browse-path on that server (`path`) to a single unified tag name
+# (`unified`), which is what downstream consumers (MQTT / DB / Grafana) see.
+# This is where vendor-specific naming differences are hidden.
+
+poll_interval: 2.0
+
+mqtt:
+  host: mqtt
+  port: 1883
+  base_topic: plant
+
+db:
+  host: db
+  port: 5432
+  name: plant
+  user: plant
+  password: plant
+
+servers:
+  - id: plc_a
+    endpoint: opc.tcp://plc_a:4840/
+    tags:
+      - {unified: "line1/pump1/flow", path: [Device, Pump_01, Flow_l_h]}
+      - {unified: "line1/pump1/pressure", path: [Device, Pump_01, Pressure_bar]}
+      - {unified: "line1/pump1/running", path: [Device, Pump_01, Running]}
+      - {unified: "line1/tank1/level", path: [Device, Tank_01, Level_pct]}
+
+  - id: plc_b
+    endpoint: opc.tcp://plc_b:4840/
+    tags:
+      - {unified: "line2/pump2/flow", path: [PLC_B, P2_FLOW]}
+      - {unified: "line2/pump2/running", path: [PLC_B, P2_RUN]}
+      - {unified: "line2/valve1/position", path: [PLC_B, V1_POS]}
+      - {unified: "line2/tank2/temperature", path: [PLC_B, T2_TEMP]}
+
+  - id: plc_c
+    endpoint: opc.tcp://plc_c:4840/
+    tags:
+      - {unified: "line3/compressor1/discharge_pressure", path: [Area3, Compressor_1, DischargePressure]}
+      - {unified: "line3/compressor1/motor_current", path: [Area3, Compressor_1, MotorCurrent]}
+      - {unified: "line3/motor7/speed", path: [Area3, Motor_7, Speed]}
+      - {unified: "line3/motor7/running", path: [Area3, Motor_7, Running]}

@@ -1,0 +1,76 @@
+{
+  "uid": "d4hub",
+  "title": "D4 Hub — Plant Overview",
+  "tags": ["d4hub", "opcua"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": {"from": "now-15m", "to": "now"},
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Flows & discharge pressure (unified tags)",
+      "datasource": {"type": "postgres", "uid": "plantdb"},
+      "gridPos": {"h": 9, "w": 12, "x": 0, "y": 0},
+      "fieldConfig": {
+        "defaults": {"custom": {"drawStyle": "line", "lineWidth": 2, "fillOpacity": 10}},
+        "overrides": []
+      },
+      "options": {
+        "legend": {"displayMode": "list", "placement": "bottom"},
+        "tooltip": {"mode": "multi"}
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "postgres", "uid": "plantdb"},
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT ts AS \"time\", tag AS \"metric\", value_double AS \"value\" FROM measurements WHERE $__timeFilter(ts) AND tag IN ('line1/pump1/flow','line2/pump2/flow','line3/compressor1/discharge_pressure') ORDER BY ts"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Tank level / temperature / motor current",
+      "datasource": {"type": "postgres", "uid": "plantdb"},
+      "gridPos": {"h": 9, "w": 12, "x": 12, "y": 0},
+      "fieldConfig": {
+        "defaults": {"custom": {"drawStyle": "line", "lineWidth": 2, "fillOpacity": 10}},
+        "overrides": []
+      },
+      "options": {
+        "legend": {"displayMode": "list", "placement": "bottom"},
+        "tooltip": {"mode": "multi"}
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "postgres", "uid": "plantdb"},
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT ts AS \"time\", tag AS \"metric\", value_double AS \"value\" FROM measurements WHERE $__timeFilter(ts) AND tag IN ('line1/tank1/level','line2/tank2/temperature','line3/compressor1/motor_current') ORDER BY ts"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Latest value per tag",
+      "datasource": {"type": "postgres", "uid": "plantdb"},
+      "gridPos": {"h": 10, "w": 24, "x": 0, "y": 9},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "postgres", "uid": "plantdb"},
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT DISTINCT ON (tag) tag, source, value_double, value_bool, quality, ts FROM measurements WHERE $__timeFilter(ts) ORDER BY tag, ts DESC"
+        }
+      ]
+    }
+  ]
+}

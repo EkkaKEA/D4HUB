@@ -1,0 +1,18 @@
+# PLC-B: flat tag list (PLC_B / P2_FLOW) - different naming convention
+name: PLC-B (flat tags)
+namespace: urn:demo:plc:b
+endpoint: opc.tcp://0.0.0.0:4840/
+update_interval: 1.0
+nodes:
+  - path: [PLC_B, P2_FLOW]
+    type: float
+    sim: {kind: sine, base: 20.0, amp: 3.0, period: 90}
+  - path: [PLC_B, P2_RUN]
+    type: bool
+    sim: {kind: square, period: 100}
+  - path: [PLC_B, V1_POS]
+    type: float
+    sim: {kind: walk, base: 50.0, step: 1.5, min: 0.0, max: 100.0}
+  - path: [PLC_B, T2_TEMP]
+    type: float
+    sim: {kind: sine, base: 65.0, amp: 4.0, period: 120}

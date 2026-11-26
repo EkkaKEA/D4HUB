@@ -1,0 +1,18 @@
+# PLC-A: "Siemens-style" hierarchical layout (Device / Pump_01 / Flow_l_h)
+name: PLC-A (siemens-style)
+namespace: urn:demo:plc:a
+endpoint: opc.tcp://0.0.0.0:4840/
+update_interval: 1.0
+nodes:
+  - path: [Device, Pump_01, Flow_l_h]
+    type: float
+    sim: {kind: sine, base: 12.0, amp: 2.0, period: 60}
+  - path: [Device, Pump_01, Pressure_bar]
+    type: float
+    sim: {kind: sine, base: 4.5, amp: 0.3, period: 45}
+  - path: [Device, Pump_01, Running]
+    type: bool
+    sim: {kind: square, period: 120}
+  - path: [Device, Tank_01, Level_pct]
+    type: float
+    sim: {kind: walk, base: 60.0, step: 0.6, min: 5.0, max: 95.0}

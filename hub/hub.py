@@ -69,21 +69,15 @@ def connect_db(cfg: dict, attempts: int = 0):
             time.sleep(2)
 
 
-def connect_mqtt(cfg: dict, attempts: int = 0):
-    attempt = 0
-    while True:
-        attempt += 1
-        try:
-            client = mqtt.Client()
-            client.connect(cfg["host"], cfg["port"], keepalive=30)
-            client.loop_start()
-            print("[hub] connected to MQTT", flush=True)
-            return client
-        except Exception as exc:  # noqa: BLE001
-            print(f"[hub] mqtt not ready (attempt {attempt}): {exc}", flush=True)
-            if attempts and attempt >= attempts:
-                raise
-            time.sleep(2)
+def connect_mqtt(cfg: dict):
+    # connect_async + loop_start gives automatic reconnect: if the broker (or
+    # the whole mqtt container) restarts, paho re-establishes the session.
+    client = mqtt.Client()
+    client.reconnect_delay_set(min_delay=1, max_delay=10)
+    client.connect_async(cfg["host"], cfg["port"], keepalive=30)
+    client.loop_start()
+    print("[hub] mqtt client started (auto-reconnect)", flush=True)
+    return client
 
 
 class ServerConn:

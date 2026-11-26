@@ -23,7 +23,7 @@ services:
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
     ports:
-      - "1883:1883"
+      - "1884:1883"
 
   plc_a:
     build: ./sim

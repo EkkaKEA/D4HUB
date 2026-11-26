@@ -47,6 +47,9 @@ async def build_nodes(objects, nsidx: int, cfg: dict) -> list:
         name = path[-1]
         _, initial = TYPE_MAP[dtype]
 
+        sim_cfg = item.get("sim", {"kind": "constant", "value": initial})
+        state_value = sim_cfg.get("base", initial) if sim_cfg.get("kind") == "walk" else initial
+
         node = None
         for child in await parent.get_children():
             bn = await child.read_browse_name()
@@ -54,15 +57,15 @@ async def build_nodes(objects, nsidx: int, cfg: dict) -> list:
                 node = child
                 break
         if node is None:
-            node = await parent.add_variable(nsidx, name, initial)
+            node = await parent.add_variable(nsidx, name, state_value)
             await node.set_writable()
 
         variables.append(
             {
                 "node": node,
                 "type": dtype,
-                "value": initial,
-                "sim": item.get("sim", {"kind": "constant", "value": initial}),
+                "value": state_value,
+                "sim": sim_cfg,
             }
         )
     return variables

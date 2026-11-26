@@ -71,7 +71,7 @@ docker compose down -v       # удалить тома (БД)
 |---|---|---|
 | grafana | 3000 | Дашборд `d4hub` |
 | opcua plc_a / b / c | 4841 / 4842 / 4843 | Симулированные ПЛК |
-| mqtt (mosquitto) | 1883 | Брокер, топики `plant/#` |
+| mqtt (mosquitto) | 1884 | Брокер, топики `plant/#` (host-порт 1884 — чтобы не конфликтовать с локальным MQTT на 1883) |
 | postgres | 5432 | БД `plant` (user/pass: `plant`) |
 
 ## Единая модель данных

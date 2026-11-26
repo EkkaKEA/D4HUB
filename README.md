@@ -121,6 +121,17 @@ D4HUB/
 - [ ] Алармы (ISA 18.2) и уведомления (Telegram/email).
 - [ ] Метрики хаба (Prometheus) + health-эндпоинт.
 
+## Диагностика (Troubleshooting)
+
+- **Порт 1883 занят** локальным Mosquitto (частый случай на рабочих ПК):
+  host-порт брокера вынесен на **1884**. Проверка: `netstat -ano | findstr :1883`.
+- **`localhost` «висит» на части портов** (IPv6 `::1` перехватывается системным
+  листенером): обращайтесь по `127.0.0.1` — Grafana: `http://127.0.0.1:3000`.
+- **Быстрая проверка пайплайна:**
+  - БД: `docker compose exec -T db psql -U plant -d plant -c "select count(*), count(distinct tag) from measurements;"`
+  - MQTT: любой клиент на `127.0.0.1:1884`, топик `plant/#`.
+  - Grafana health датасорса: `GET /api/datasources/uid/plantdb/health`.
+
 ## Лицензия
 
 MIT (демо-код). Данные симулированы, реальные объекты и заказчики не

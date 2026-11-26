@@ -1,8 +1,15 @@
 """D4 Hub: aggregate heterogeneous OPC UA servers into one unified model.
 
-For every configured OPC UA endpoint the hub polls a list of nodes, normalizes
+For every configured OPC UA endpoint the hub reads a list of nodes, normalizes
 them to a single tag namespace, then publishes each sample to MQTT and writes
 it to PostgreSQL (read by Grafana).
+
+Fault handling:
+- servers are polled concurrently, so a dead/unreachable PLC never delays the
+  other sources;
+- reconnection to a downed server uses exponential backoff;
+- while a server is unreachable the hub writes `Bad` quality samples (NULL
+  value) for its tags, so downstream sees the signal is stale, not "stuck Good".
 """
 
 import asyncio
@@ -17,6 +24,10 @@ import yaml
 from asyncua import Client
 
 CONFIG_PATH = os.environ.get("HUB_CONFIG", "/app/config.yaml")
+
+CONNECT_TIMEOUT = 3.0
+RECONNECT_BASE = 2.0
+RECONNECT_MAX = 15.0
 
 INSERT_SQL = (
     "INSERT INTO measurements (ts, tag, source, value_double, value_bool, quality) "
@@ -87,17 +98,24 @@ class ServerConn:
         self.cfg = cfg
         self.client = None
         self.tags = []  # list of (unified, node)
+        self._delay = RECONNECT_BASE
+        self._next_retry = 0.0
 
-    async def connect(self) -> bool:
-        if self.client is not None:
-            return True
+    def bad_rows(self) -> list:
+        """Samples marking every configured tag as Bad (unreachable source)."""
+        ts = datetime.now(timezone.utc)
+        return [(ts, tag["unified"], self.cfg["id"], None, "Bad") for tag in self.cfg["tags"]]
+
+    async def _try_connect(self) -> bool:
         try:
             client = Client(self.cfg["endpoint"])
-            await client.connect()
+            await asyncio.wait_for(client.connect(), timeout=CONNECT_TIMEOUT)
             objects = client.nodes.objects
             tags = []
             for tag in self.cfg["tags"]:
-                node = await resolve(objects, tag["path"])
+                node = await asyncio.wait_for(
+                    resolve(objects, tag["path"]), timeout=CONNECT_TIMEOUT
+                )
                 if node is None:
                     print(
                         f"[hub] {self.cfg['id']}: path not found {tag['path']}",
@@ -107,22 +125,47 @@ class ServerConn:
                 tags.append((tag["unified"], node))
             self.client = client
             self.tags = tags
-            print(
-                f"[hub] {self.cfg['id']} connected ({len(tags)} tags)",
-                flush=True,
-            )
+            self._delay = RECONNECT_BASE
+            self._next_retry = 0.0
+            print(f"[hub] {self.cfg['id']} connected ({len(tags)} tags)", flush=True)
             return True
         except Exception as exc:  # noqa: BLE001
-            print(f"[hub] {self.cfg['id']} connect failed: {exc}", flush=True)
+            self._delay = min(self._delay * 2, RECONNECT_MAX)
+            self._next_retry = time.monotonic() + self._delay
+            print(
+                f"[hub] {self.cfg['id']} connect failed: {exc} "
+                f"(retry in {self._delay:.0f}s, emitting Bad)",
+                flush=True,
+            )
             self.client = None
+            self.tags = []
             return False
+
+    async def maintain(self) -> None:
+        """Background reconnect loop: never blocks the read loop."""
+        while True:
+            if self.client is None:
+                if not await self._try_connect():
+                    await asyncio.sleep(self._delay)
+                    continue
+            await asyncio.sleep(1.0)
+
+    async def poll_once(self) -> list:
+        # Only reads; reconnection is handled by maintain() in the background,
+        # so a downed server never slows down the other sources.
+        if self.client is None:
+            return self.bad_rows()
+        rows = await self.read()
+        if self.client is None:  # read failed and dropped the connection
+            return rows + self.bad_rows()
+        return rows
 
     async def drop(self) -> None:
         client, self.client = self.client, None
         self.tags = []
         if client is not None:
             try:
-                await client.disconnect()
+                await asyncio.wait_for(client.disconnect(), timeout=CONNECT_TIMEOUT)
             except Exception:  # noqa: BLE001
                 pass
 
@@ -130,7 +173,9 @@ class ServerConn:
         rows = []
         for unified, node in self.tags:
             try:
-                dv = await node.read_data_value()
+                dv = await asyncio.wait_for(
+                    node.read_data_value(), timeout=CONNECT_TIMEOUT
+                )
                 value = dv.Value.Value
                 ts = dv.SourceTimestamp
                 if ts is None:
@@ -152,9 +197,15 @@ class ServerConn:
 def store(conn, rows: list, mq, base_topic: str) -> None:
     cursor = conn.cursor()
     for ts, tag, source, value, quality in rows:
-        is_bool = isinstance(value, bool)
-        value_double = None if is_bool else float(value)
-        value_bool = value if is_bool else None
+        if value is None:
+            value_double = None
+            value_bool = None
+        elif isinstance(value, bool):
+            value_double = None
+            value_bool = value
+        else:
+            value_double = float(value)
+            value_bool = None
         cursor.execute(
             INSERT_SQL, (ts, tag, source, value_double, value_bool, quality)
         )
@@ -179,14 +230,21 @@ async def main() -> None:
     conns = [ServerConn(server) for server in cfg["servers"]]
     print(f"[hub] polling {len(conns)} servers every {interval}s", flush=True)
 
-    while True:
-        for conn in conns:
-            await conn.connect()
+    # initial connection attempts, then hand reconnection to background tasks
+    await asyncio.gather(*(c._try_connect() for c in conns), return_exceptions=True)
+    for conn in conns:
+        asyncio.create_task(conn.maintain())
 
+    while True:
+        results = await asyncio.gather(
+            *(conn.poll_once() for conn in conns), return_exceptions=True
+        )
         batch = []
-        for conn in conns:
-            if conn.client is not None:
-                batch.extend(await conn.read())
+        for result in results:
+            if isinstance(result, Exception):
+                print(f"[hub] poll exception: {result}", flush=True)
+                continue
+            batch.extend(result)
 
         if batch:
             try:

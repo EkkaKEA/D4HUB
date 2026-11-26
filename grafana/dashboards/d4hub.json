@@ -71,6 +71,22 @@
           "rawSql": "SELECT DISTINCT ON (tag) tag, source, value_double, value_bool, quality, ts FROM measurements WHERE $__timeFilter(ts) ORDER BY tag, ts DESC"
         }
       ]
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Source status (current quality)",
+      "datasource": {"type": "postgres", "uid": "plantdb"},
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 19},
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {"type": "postgres", "uid": "plantdb"},
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT source, count(*) AS tags, count(*) FILTER (WHERE quality = 'Bad') AS bad_tags, CASE WHEN count(*) FILTER (WHERE quality = 'Bad') > 0 THEN 'BAD' ELSE 'OK' END AS status, max(ts) AS last_ts FROM latest_measurements GROUP BY source ORDER BY source"
+        }
+      ]
     }
   ]
 }
